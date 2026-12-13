@@ -192,7 +192,9 @@ export class Game {
       const cx = Math.round(p.x);
       const cy = Math.round(p.y);
       const distToCentre = Math.abs((cx - p.x) * p.dir.x + (cy - p.y) * p.dir.y);
-      if (distToCentre > 0.001 && Math.sign(cx - p.x) === p.dir.x || Math.sign(cy - p.y) === p.dir.y) {
+      if (distToCentre > 0.001
+        && (Math.sign(cx - p.x) === p.dir.x && p.dir.x !== 0
+          || Math.sign(cy - p.y) === p.dir.y && p.dir.y !== 0)) {
         const step = Math.min(speed, distToCentre);
         p.x += p.dir.x * step;
         p.y += p.dir.y * step;
