@@ -130,6 +130,17 @@ export class SoundBank {
     this.tone(440, { duration: 0.9, volume: 0.14, slideTo: 110 });
   }
 
+  flare() {
+    this.noise({ duration: 0.55, volume: 0.16, filterFreq: 3200 });
+    this.tone(523, { type: 'sine', duration: 0.6, volume: 0.12, slideTo: 2093 });
+    this.tone(2093, { type: 'sine', duration: 0.5, volume: 0.07, delay: 0.12, slideTo: 1046 });
+  }
+
+  heartbeat() {
+    this.tone(58, { type: 'sine', duration: 0.16, volume: 0.22, slideTo: 44 });
+    this.tone(52, { type: 'sine', duration: 0.14, volume: 0.16, delay: 0.19, slideTo: 40 });
+  }
+
   uiClick() {
     this.tone(988, { type: 'triangle', duration: 0.09, volume: 0.08 });
   }

@@ -252,7 +252,7 @@ export function drawTitle(ctx, width, height, time) {
   ctx.textAlign = 'center';
   ctx.font = '500 15px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(219,231,255,0.8)';
-  ctx.fillText('WASD / arrow keys to walk · click a corridor to pathfind · the map fills as you explore', cx, cardY + 252);
+  ctx.fillText('WASD / arrows walk · click to pathfind · Space = lantern flare (stuns wisps) · map fills as you explore', cx, cardY + 252);
   ctx.restore();
   return [{ ...start, action: 'start' }];
 }

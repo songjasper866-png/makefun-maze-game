@@ -2,7 +2,7 @@
 // where the player has walked, a filling minimap, and the HUD that keeps the
 // run timed and counted. Everything is drawn with canvas paths; no images.
 
-import { TILE, THEMES, SIGHT_RADIUS, OIL_START } from './config.js';
+import { TILE, THEMES, OIL_START } from './config.js';
 import { cellKey } from './maze-generator.js';
 import { formatTime } from './game-state.js';
 
@@ -72,6 +72,7 @@ export class Renderer {
     ctx.scale(this.zoom, this.zoom);
     ctx.translate(-this.camera.x + shakeX, -this.camera.y + shakeY);
     this.drawMaze(game, theme, time);
+    this.drawTrail(game);
     this.drawLanternLight(game, theme, time);
     this.drawPickups(game, theme, time);
     this.drawWisps(game, time);
@@ -123,7 +124,7 @@ export class Renderer {
         const py = y * TILE;
         const explored = game.explored.has(cellKey(x, y));
         const dist = Math.hypot(x - player.x, y - player.y);
-        const lit = Math.max(0, 1 - dist / (SIGHT_RADIUS + 1.6));
+        const lit = Math.max(0, 1 - dist / (game.sightRadius() + 1.6));
         const isWall = maze.grid[y * maze.size + x] === 1;
 
         if (!isWall) {
@@ -429,7 +430,7 @@ export class Renderer {
     const c = this.cellCentre(game.player.x, game.player.y);
     const lowOil = game.oil < 26 ? (26 - game.oil) / 26 : 0;
     const flicker = 0.93 + (0.07 + lowOil * 0.18) * Math.sin(time * (11 + lowOil * 12)) * Math.sin(time * 6.7) - lowOil * 0.1;
-    const radius = TILE * SIGHT_RADIUS * 0.95 * flicker;
+    const radius = TILE * game.sightRadius() * 0.95 * flicker;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const pool = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, radius);
@@ -441,6 +442,17 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
     ctx.fill();
+    if (game.flareTime > 0) {
+      // Expanding shockwave ring so the flare reads in a still frame.
+      const wave = 1 - game.flareTime / 2.6;
+      ctx.globalAlpha = Math.max(0, 0.75 - wave * 0.6);
+      ctx.strokeStyle = '#fff3cf';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, radius * (0.35 + wave * 0.75), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
     // Dust motes: deterministic orbits inside the light, no state needed.
     for (let i = 0; i < 42; i++) {
       const seedA = this.hash(i, 17, 3);
@@ -454,6 +466,24 @@ export class Renderer {
       ctx.fillStyle = '#ffe9a3';
       ctx.beginPath();
       ctx.arc(mx, my, 1.4 + seedB * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Fading light footprints where the bearer has walked — the route made
+  // visible, so backtracking reads at a glance.
+  drawTrail(game) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const print of game.trail) {
+      const c = this.cellCentre(print.x, print.y);
+      const fade = Math.max(0, 1 - print.age / 7);
+      ctx.globalAlpha = fade * 0.35;
+      ctx.fillStyle = '#ffca6a';
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y + 8, 7 * fade + 2, 3.4 * fade + 1, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -578,6 +608,17 @@ export class Renderer {
       // Eyes that track the lantern.
       const lookX = Math.sign(game.player.x - wisp.x) * 2.4;
       const lookY = Math.sign(game.player.y - wisp.y) * 1.6;
+      if (wisp.stun > 0) {
+        ctx.strokeStyle = '#ffe9a3';
+        ctx.lineWidth = 1.8;
+        for (const side of [-6, 6]) {
+          ctx.beginPath();
+          ctx.arc(side, -4, 3.4, time * 9, time * 9 + Math.PI * 1.5);
+          ctx.stroke();
+        }
+        ctx.restore();
+        continue;
+      }
       for (const side of [-6, 6]) {
         ctx.fillStyle = '#ff5d73';
         ctx.shadowColor = '#ff5d73';
@@ -601,13 +642,13 @@ export class Renderer {
     if (p.invulnerable > 0 && Math.floor(time * 10) % 2 === 0) ctx.globalAlpha = 0.45;
 
     // Lantern glow pooled on the floor.
-    const pool = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, TILE * SIGHT_RADIUS * 0.72 * flicker);
+    const pool = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, TILE * game.sightRadius() * 0.72 * flicker);
     pool.addColorStop(0, 'rgba(255,214,130,0.34)');
     pool.addColorStop(0.55, 'rgba(255,190,100,0.13)');
     pool.addColorStop(1, 'rgba(255,190,100,0)');
     ctx.fillStyle = pool;
     ctx.beginPath();
-    ctx.arc(c.x, c.y, TILE * SIGHT_RADIUS * 0.72, 0, Math.PI * 2);
+    ctx.arc(c.x, c.y, TILE * game.sightRadius() * 0.72, 0, Math.PI * 2);
     ctx.fill();
 
     // Shadow.
@@ -709,7 +750,7 @@ export class Renderer {
     const p = game.player;
     const sx = ((p.x + 0.5) * TILE - this.camera.x) * this.zoom;
     const sy = ((p.y + 0.5) * TILE - this.camera.y) * this.zoom;
-    const radius = TILE * (SIGHT_RADIUS + 3.4) * this.zoom;
+    const radius = TILE * (game.sightRadius() + 3.4) * this.zoom;
     const fog = ctx.createRadialGradient(sx, sy, radius * 0.42, sx, sy, radius);
     fog.addColorStop(0, 'rgba(3,5,12,0)');
     fog.addColorStop(0.72, 'rgba(3,5,12,0.16)');
@@ -798,6 +839,58 @@ export class Renderer {
 
     this.drawMinimap(game, theme, time);
     this.drawExitArrow(game, time);
+    if (game.screen === 'playing') {
+      // Flare button (clickable; geometry shared with main.js hit-testing).
+      const bx = this.width - 196;
+      const by = this.height - 66;
+      const ready = game.flareTime <= 0 && game.oil > 10;
+      this.panel(bx, by, 178, 48, 24);
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = '800 19px system-ui, sans-serif';
+      ctx.fillStyle = ready ? '#ffd94d' : 'rgba(219,231,255,0.45)';
+      ctx.fillText(game.flareTime > 0 ? '✦ FLARING!' : '✦ FLARE  [Space]', bx + 89, by + 31);
+      ctx.restore();
+      if (game.combo >= 2 && game.comboTimer > 0) {
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.font = '800 22px system-ui, sans-serif';
+        ctx.fillStyle = '#ffd94d';
+        ctx.shadowColor = 'rgba(255,180,80,0.8)';
+        ctx.shadowBlur = 10;
+        ctx.fillText(`★ CHAIN x${game.combo}`, 38, 162);
+        ctx.restore();
+      }
+      const exitDist = game.exitDistance();
+      if (exitDist <= 7) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.font = '800 20px Georgia, serif';
+        ctx.fillStyle = `rgba(255,233,163,${0.65 + 0.35 * Math.sin(time * 6)})`;
+        ctx.shadowColor = 'rgba(255,200,90,0.9)';
+        ctx.shadowBlur = 12;
+        ctx.fillText(exitDist <= 3 ? '♥ The way out — almost there!' : '♥ The exit is near…', this.width / 2, 52);
+        ctx.restore();
+      }
+      if (game.introTime > 0) {
+        const alpha = Math.min(1, game.introTime, (2.8 - game.introTime) * 2.4);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, alpha);
+        const w = 560;
+        this.panel((this.width - w) / 2, 86, w, 104, 16);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffe9a3';
+        ctx.font = '700 34px Georgia, serif';
+        ctx.fillText(`${game.levelIndex + 1}. ${game.level.name}`, this.width / 2, 132);
+        ctx.font = '600 18px system-ui, sans-serif';
+        ctx.fillStyle = '#dbe7ff';
+        const goal = game.level.wisps > 0
+          ? 'Find the keys, open the gates, reach the light — mind the wisps'
+          : 'Find the key, open the gate, reach the glowing exit';
+        ctx.fillText(goal, this.width / 2, 164);
+        ctx.restore();
+      }
+    }
 
     // Toast: the game's one-line narration.
     if (game.toast && game.toastTime > 0) {
@@ -821,7 +914,7 @@ export class Renderer {
     ctx.font = '500 13px system-ui, sans-serif';
     ctx.fillStyle = 'rgba(219,231,255,0.62)';
     ctx.textAlign = 'left';
-    ctx.fillText('WASD / arrows move · click a corridor to walk · P pause · M mute · R retry', 18, this.height - 16);
+    ctx.fillText('WASD / arrows move · click to walk · Space flare (-8 oil) · P pause · M mute · R retry', 18, this.height - 16);
     ctx.restore();
   }
 

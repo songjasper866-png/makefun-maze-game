@@ -29,7 +29,10 @@ export class Input {
         this.hooks.onDirection(dir);
         return;
       }
-      if (event.code === 'Enter' || event.code === 'Space') {
+      if (event.code === 'Space' || event.code === 'KeyF') {
+        event.preventDefault();
+        if (!event.repeat) this.hooks.onAction('flare');
+      } else if (event.code === 'Enter') {
         event.preventDefault();
         this.hooks.onAction('confirm');
       } else if (event.code === 'KeyP' || event.code === 'Escape') {

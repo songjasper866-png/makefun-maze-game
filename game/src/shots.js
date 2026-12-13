@@ -41,6 +41,14 @@ function standOnSolution(game, fraction) {
   return index;
 }
 
+function layTrail(game, index) {
+  game.trail = [];
+  const path = game.maze.solution;
+  for (let i = Math.max(0, index - 26); i <= index && i < path.length; i++) {
+    game.trail.push({ x: path[i].x, y: path[i].y, age: (index - i) * 0.22 });
+  }
+}
+
 function dressStats(game, { time, steps, stars, keys, oil, score }) {
   game.levelTime = time;
   game.totalTime = time * 2.6;
@@ -74,6 +82,7 @@ export function stageShot(game, { shot, seed }) {
     revealExplored(game, Math.floor(index * 0.78));
     if (game.maze.gates[0]) game.maze.gates[0].open = true;
     if (game.maze.keys[0]) game.maze.keys[0].taken = true;
+    layTrail(game, index);
     dressStats(game, { time: 107, steps: 148, stars: 5, keys: 1, oil: 68, score: 2450 });
     game.say('The way out is close — mind the wisp', 99);
     game.screen = 'playing';
@@ -87,13 +96,18 @@ export function stageShot(game, { shot, seed }) {
     revealExplored(game, Math.floor(index * 1.25));
     if (game.maze.gates[0]) game.maze.gates[0].open = true;
     if (game.maze.gates[1]) game.maze.gates[1].open = true;
-    dressStats(game, { time: 203, steps: 264, stars: 9, keys: 1, oil: 17, score: 8120 });
+    layTrail(game, index);
+    dressStats(game, { time: 203, steps: 264, stars: 9, keys: 1, oil: 24, score: 8120 });
     if (game.wisps[0]) {
       game.wisps[0].x = game.player.x + 1.6;
       game.wisps[0].y = game.player.y - 0.4;
       game.wisps[0].phase = 1.2;
+      game.wisps[0].stun = 2.2;
     }
-    game.say('The lantern gutters — find a star!', 99);
+    game.flareTime = 1.9;
+    game.combo = 3;
+    game.comboTimer = 5;
+    game.say('Flare! The wisp recoils', 99);
     game.screen = 'playing';
     return;
   }

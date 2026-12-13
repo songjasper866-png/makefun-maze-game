@@ -227,7 +227,16 @@ function placePortals(maze, level, rng) {
       if (grid[y * size + x] === FLOOR && !used.has(cellKey(x, y))) floors.push({ x, y });
     }
   }
-  const shuffled = rng.shuffle(floors);
+  // A portal mouth teleports whoever steps on it, so it must never sit on a
+  // corridor the player needs to walk through: reject cells whose removal
+  // would cut the start off from the exit or from any key.
+  const safe = floors.filter((cell) => {
+    const blocked = new Set([cellKey(cell.x, cell.y)]);
+    const dist = bfsDistances(grid, size, maze.start, blocked);
+    if (dist[maze.exit.y * size + maze.exit.x] === -1) return false;
+    return maze.keys.every((k) => dist[k.y * size + k.x] !== -1);
+  });
+  const shuffled = rng.shuffle(safe.length >= 8 ? safe : floors);
   for (let i = 0; i < level.portals && shuffled.length > 8; i++) {
     const a = shuffled.pop();
     // The far mouth: the shuffled cell farthest from a, so a portal is a shortcut.

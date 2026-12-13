@@ -7,8 +7,9 @@ import {
   LEVELS, PLAYER_SPEED, WISP_SPEED, SIGHT_RADIUS,
   OIL_START, OIL_DRAIN, OIL_PER_STAR, WISP_TOUCH_OIL,
   SCORE_STAR, SCORE_KEY, SCORE_GATE, SCORE_LEVEL,
+  FLARE_COST, FLARE_TIME, FLARE_RADIUS, FLARE_STUN, COMBO_WINDOW,
 } from './config.js';
-import { generateMaze, isWalkable, bfsPath, lockedGateCells, cellKey } from './maze-generator.js';
+import { generateMaze, isWalkable, bfsPath, bfsDistances, lockedGateCells, cellKey } from './maze-generator.js';
 import { seedFromString } from './random.js';
 
 export class Game {
@@ -51,7 +52,13 @@ export class Game {
     this.shake = 0;
     this.toast = null;
     this.toastTime = 0;
-    this.portalCooldown = 0;
+    this.portalGuard = null; // dest cell that must be left before portals re-arm
+    this.flareTime = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.trail = []; // fading light footprints {x, y, age}
+    this.introTime = 0;
+    this.exitDistances = bfsDistances(this.maze.grid, this.maze.size, this.maze.exit, null);
     this.wisps = this.spawnWisps(level.wisps);
     this.revealAroundPlayer();
     this.say(`${level.name} — find the way out`, 3.2);
@@ -66,7 +73,7 @@ export class Game {
       const cell = far[Math.floor((i * far.length) / Math.max(1, count))];
       wisps.push({
         x: cell.x, y: cell.y, homeX: cell.x, homeY: cell.y,
-        path: null, repathIn: Math.random() * 0.4, phase: Math.random() * Math.PI * 2,
+        path: null, repathIn: Math.random() * 0.4, phase: Math.random() * Math.PI * 2, stun: 0,
       });
     }
     return wisps;
@@ -79,6 +86,7 @@ export class Game {
     this.seedBase = (Date.now() % 100000) + 7;
     this.loadLevel(0, this.seedBase);
     this.screen = 'playing';
+    this.introTime = 2.8;
   }
 
   nextLevel() {
@@ -89,11 +97,13 @@ export class Game {
     }
     this.loadLevel(this.levelIndex + 1, this.seedBase);
     this.screen = 'playing';
+    this.introTime = 2.8;
   }
 
   retryLevel() {
     this.loadLevel(this.levelIndex, this.seedBase + 131);
     this.screen = 'playing';
+    this.introTime = 2.8;
   }
 
   say(text, seconds = 2.4) {
@@ -101,17 +111,109 @@ export class Game {
     this.toastTime = seconds;
   }
 
+  sightRadius() {
+    return SIGHT_RADIUS + (this.flareTime > 0 ? FLARE_RADIUS * Math.min(1, this.flareTime) : 0);
+  }
+
+  exitDistance() {
+    const d = this.exitDistances[Math.round(this.player.y) * this.maze.size + Math.round(this.player.x)];
+    return d === -1 ? 999 : d;
+  }
+
+  // Lantern flare: burn oil to flood the dark with light for a few seconds.
+  // Wisps caught in the glare recoil, stunned — a panic button with a price.
+  flare() {
+    if (this.screen !== 'playing' || this.flareTime > 0) return false;
+    if (this.oil <= FLARE_COST + 2) {
+      this.say('Too little oil to flare');
+      return false;
+    }
+    this.oil -= FLARE_COST;
+    this.flareTime = FLARE_TIME;
+    let stunned = 0;
+    for (const wisp of this.wisps) {
+      if (Math.hypot(wisp.x - this.player.x, wisp.y - this.player.y) <= this.sightRadius()) {
+        wisp.stun = FLARE_STUN;
+        stunned++;
+      }
+    }
+    this.revealAroundPlayer();
+    this.say(stunned > 0 ? 'Flare! The wisps recoil' : 'The lantern flares');
+    this.onEvent('flare', { x: this.player.x, y: this.player.y, stunned });
+    return true;
+  }
+
   // Click-to-walk: pathfind to a corridor cell. A locked gate counts as
   // passable while the player carries a key, so one click can plan through it.
   walkTo(cellX, cellY) {
     if (this.screen !== 'playing') return;
-    const blocked = this.keysHeld > 0 ? null : lockedGateCells(this.maze);
     const from = { x: Math.round(this.player.x), y: Math.round(this.player.y) };
-    const path = bfsPath(this.maze.grid, this.maze.size, from, { x: cellX, y: cellY }, blocked);
+    const path = this.portalAwarePath(from, { x: cellX, y: cellY })
+      || this.gateFrontPath(from, { x: cellX, y: cellY });
     if (path && path.length > 1) {
       this.player.path = path.slice(1);
       this.player.pathTarget = { x: cellX, y: cellY };
     }
+  }
+
+  // BFS that understands portals: stepping on a mouth lands on its pair, so
+  // a click route can ride a portal shortcut instead of being hijacked by
+  // one. Locked gates are walls unless a key is held. Returns cells from
+  // `from` to `to` inclusive (portal mouth and its far side both listed).
+  portalAwarePath(from, to) {
+    const { size, grid } = this.maze;
+    if (to.x < 0 || to.y < 0 || to.x >= size || to.y >= size) return null;
+    if (grid[to.y * size + to.x] !== 0) return null;
+    const gateBlocked = this.keysHeld > 0 ? null : lockedGateCells(this.maze);
+    const portalTo = new Map();
+    for (const portal of this.maze.portals) {
+      portalTo.set(cellKey(portal.ax, portal.ay), { x: portal.bx, y: portal.by });
+      portalTo.set(cellKey(portal.bx, portal.by), { x: portal.ax, y: portal.ay });
+    }
+    const prev = new Map([[cellKey(from.x, from.y), null]]);
+    const queue = [from];
+    while (queue.length > 0) {
+      const cell = queue.shift();
+      if (cell.x === to.x && cell.y === to.y) {
+        const route = [];
+        for (let c = cell; c; c = prev.get(cellKey(c.x, c.y))) route.push(c);
+        return route.reverse();
+      }
+      for (const dir of [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]) {
+        const nx = cell.x + dir.x;
+        const ny = cell.y + dir.y;
+        if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+        if (grid[ny * size + nx] !== 0) continue;
+        if (gateBlocked && gateBlocked.has(cellKey(nx, ny))) continue;
+        let landing = { x: nx, y: ny };
+        const mouth = { x: nx, y: ny };
+        const dest = portalTo.get(cellKey(nx, ny));
+        const isTarget = nx === to.x && ny === to.y;
+        if (dest && !isTarget) landing = dest;
+        if (prev.has(cellKey(landing.x, landing.y))) continue;
+        if (dest && !isTarget) {
+          // Record the mouth so the walker steps onto it and teleports.
+          if (!prev.has(cellKey(mouth.x, mouth.y))) prev.set(cellKey(mouth.x, mouth.y), cell);
+          prev.set(cellKey(landing.x, landing.y), mouth);
+        } else {
+          prev.set(cellKey(landing.x, landing.y), cell);
+        }
+        queue.push(landing);
+      }
+    }
+    return null;
+  }
+
+  // Target beyond a locked gate: walk up to the gate and explain.
+  gateFrontPath(from, to) {
+    if (this.keysHeld > 0) return null;
+    const blocked = lockedGateCells(this.maze);
+    const open = bfsPath(this.maze.grid, this.maze.size, from, to, null);
+    if (!open) return null;
+    const cut = open.findIndex((c) => blocked.has(cellKey(c.x, c.y)));
+    if (cut <= 1) return null;
+    this.say('Locked — a brass key opens it');
+    return open.slice(0, cut);
   }
 
   setDesiredDirection(dir) {
@@ -129,7 +231,14 @@ export class Game {
     this.totalTime += dt;
     this.oil -= OIL_DRAIN * dt;
     if (this.player.invulnerable > 0) this.player.invulnerable -= dt;
-    if (this.portalCooldown > 0) this.portalCooldown -= dt;
+    if (this.flareTime > 0) this.flareTime -= dt;
+    if (this.introTime > 0) this.introTime -= dt;
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) this.combo = 0;
+    }
+    for (const print of this.trail) print.age += dt;
+    this.trail = this.trail.filter((print) => print.age < 7);
     if (this.oil <= 0) {
       this.oil = 0;
       this.screen = 'lanternOut';
@@ -160,6 +269,7 @@ export class Game {
       }
     }
 
+    const wasMoving = p.moving;
     const speed = PLAYER_SPEED * dt;
     p.moving = false;
     if (!p.desired && !p.path) return; // stand still until steered
@@ -171,7 +281,14 @@ export class Game {
       const cy = Math.round(p.y);
       const nearCentre = Math.abs(p.x - cx) < 0.16 && Math.abs(p.y - cy) < 0.16;
       const reversing = p.desired.x === -p.dir.x && p.desired.y === -p.dir.y;
-      if (reversing || (nearCentre && this.canEnter(cx + p.desired.x, cy + p.desired.y))) {
+      if (!wasMoving && nearCentre) {
+        // Starting from a standstill: face where the player asked, even into
+        // a wall or locked gate (the advance below bumps), instead of
+        // wandering off along the stale heading.
+        p.x = cx;
+        p.y = cy;
+        p.dir = { ...p.desired };
+      } else if (reversing || (nearCentre && this.canEnter(cx + p.desired.x, cy + p.desired.y))) {
         if (!reversing) {
           p.x = cx;
           p.y = cy;
@@ -214,6 +331,8 @@ export class Game {
       p.cellX = cellX;
       p.cellY = cellY;
       this.steps++;
+      this.trail.push({ x: cellX, y: cellY, age: 0 });
+      if (this.trail.length > 90) this.trail.shift();
       const deadEnd = this.maze.deadEnds.some((e) => e.x === cellX && e.y === cellY);
       this.onEvent('step', { x: cellX, y: cellY, deadEnd });
       this.enterCell(cellX, cellY);
@@ -250,11 +369,18 @@ export class Game {
       star.taken = true;
       this.starsGot++;
       this.totalStars++;
-      this.score += SCORE_STAR;
+      this.combo = this.comboTimer > 0 ? this.combo + 1 : 1;
+      this.comboTimer = COMBO_WINDOW;
+      const gained = SCORE_STAR + 50 * Math.min(4, this.combo - 1);
+      this.score += gained;
       this.oil = Math.min(OIL_START, this.oil + OIL_PER_STAR);
-      this.onEvent('star', { x, y });
+      if (this.combo >= 3) this.say(`Star chain x${this.combo}!`);
+      this.onEvent('star', { x, y, combo: this.combo, gained });
     }
-    if (this.portalCooldown <= 0) {
+    if (this.portalGuard && (this.portalGuard.x !== x || this.portalGuard.y !== y)) {
+      this.portalGuard = null;
+    }
+    if (!this.portalGuard) {
       for (const portal of maze.portals) {
         const atA = portal.ax === x && portal.ay === y;
         const atB = portal.bx === x && portal.by === y;
@@ -265,9 +391,18 @@ export class Game {
           this.player.y = dest.y;
           this.player.cellX = dest.x;
           this.player.cellY = dest.y;
+          const resume = this.player.pathTarget;
           this.player.path = null;
           this.player.pathTarget = null;
-          this.portalCooldown = 1.2;
+          this.player.desired = null; // arrive standing still, don't drift on
+          // A click-to-walk route that crossed the portal continues from
+          // the far mouth instead of stranding the player there.
+          const resumeIsMouth = resume && maze.portals.some((pp) =>
+            (pp.ax === resume.x && pp.ay === resume.y) || (pp.bx === resume.x && pp.by === resume.y));
+          if (resume && !resumeIsMouth && (resume.x !== dest.x || resume.y !== dest.y)) {
+            this.walkTo(resume.x, resume.y);
+          }
+          this.portalGuard = { x: dest.x, y: dest.y };
           this.say('The portal folds the dark');
           this.revealAroundPlayer();
           break;
@@ -302,6 +437,10 @@ export class Game {
     const p = this.player;
     for (const wisp of this.wisps) {
       wisp.phase += dt * 3;
+      if (wisp.stun > 0) {
+        wisp.stun -= dt;
+        continue; // recoiling from the flare: no hunting, no touch
+      }
       wisp.repathIn -= dt;
       if (wisp.repathIn <= 0) {
         wisp.repathIn = 0.45;
@@ -342,13 +481,13 @@ export class Game {
 
   revealAroundPlayer() {
     const p = this.player;
-    const radius = Math.ceil(SIGHT_RADIUS);
+    const radius = Math.ceil(this.sightRadius());
     const cx = Math.round(p.x);
     const cy = Math.round(p.y);
     for (let y = cy - radius; y <= cy + radius; y++) {
       for (let x = cx - radius; x <= cx + radius; x++) {
         if (x < 0 || y < 0 || x >= this.maze.size || y >= this.maze.size) continue;
-        if (Math.hypot(x - p.x, y - p.y) <= SIGHT_RADIUS) {
+        if (Math.hypot(x - p.x, y - p.y) <= this.sightRadius()) {
           this.explored.add(cellKey(x, y));
         }
       }

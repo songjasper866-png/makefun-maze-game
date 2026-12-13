@@ -6,13 +6,18 @@ export const PLAYER_SPEED = 5.6;        // cells per second while walking
 export const WISP_SPEED = 3.1;          // cells per second for a shadow wisp
 export const SIGHT_RADIUS = 5.9;        // lantern light radius, in cells
 export const OIL_START = 100;           // lantern oil at the start of a level
-export const OIL_DRAIN = 1.55;          // oil burned per second
-export const OIL_PER_STAR = 7;          // oil a gathered star feeds back
+export const OIL_DRAIN = 1.05;          // oil burned per second
+export const OIL_PER_STAR = 10;          // oil a gathered star feeds back
 export const WISP_TOUCH_OIL = 14;       // oil a wisp snuffs out on touch
 export const SCORE_STAR = 150;
 export const SCORE_KEY = 100;
 export const SCORE_GATE = 250;
 export const SCORE_LEVEL = 1000;
+export const FLARE_COST = 8;            // oil a lantern flare burns
+export const FLARE_TIME = 2.6;          // seconds the flare stays lit
+export const FLARE_RADIUS = 4.6;        // extra sight radius while flaring
+export const FLARE_STUN = 2.4;          // seconds wisps recoil from a flare
+export const COMBO_WINDOW = 6;          // seconds to chain the next star
 
 // Eight descents. size is the maze edge in cells (always odd), gates is how many
 // locked gates stand between the start and the exit, braid is the share of dead

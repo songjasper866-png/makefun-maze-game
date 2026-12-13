@@ -34,7 +34,8 @@ const game = new Game((type, data) => {
     case 'star':
       sound.star();
       particles.burst(at.x, at.y, '#ffd94d');
-      particles.floatText(at.x, at.y - 26, '+150 ★ oil', '#ffd94d');
+      particles.floatText(at.x, at.y - 26,
+        data.combo >= 2 ? `+${data.gained} ★ chain x${data.combo}` : `+${data.gained} ★ oil`, '#ffd94d');
       statusLine.textContent = `Star gathered. ${game.starsGot} of ${game.maze.stars.length}.`;
       break;
     case 'key':
@@ -62,6 +63,11 @@ const game = new Game((type, data) => {
       particles.burst(at.x, at.y, '#8a6fd4');
       particles.floatText(at.x, at.y - 30, '-14 OIL', '#ff8a8a');
       statusLine.textContent = 'A shadow wisp snuffed at your flame. Oil lost.';
+      break;
+    case 'flare':
+      sound.flare();
+      particles.spawn(at.x, at.y, { count: 60, colour: '#ffe9a3', speed: 260, life: 0.9, size: 3 });
+      statusLine.textContent = data.stunned > 0 ? 'Flare! Wisps stunned.' : 'Lantern flare.';
       break;
     case 'levelClear':
       sound.levelClear();
@@ -118,6 +124,9 @@ function doAction(action) {
   } else if (action === 'mute') {
     const muted = sound.toggleMute();
     game.say(muted ? 'Sound off' : 'Sound on', 1.4);
+  } else if (action === 'flare') {
+    if (game.screen === 'playing') game.flare();
+    else doAction('confirm');
   } else if (action === 'confirm') {
     if (game.screen === 'title' || game.screen === 'victory') doAction('start');
     else if (game.screen === 'levelClear') doAction('next');
@@ -192,6 +201,7 @@ function spawnAmbient(dt, time) {
   void time;
 }
 
+let heartbeatTimer = 0;
 let lastTimestamp = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - lastTimestamp) / 1000);
@@ -202,12 +212,22 @@ function frame(now) {
     if (game.screen === 'title') updateAttract(dt);
     game.update(dt);
   }
+  if (!shot && game.screen === 'playing' && game.exitDistance() <= 7) {
+    heartbeatTimer -= dt;
+    if (heartbeatTimer <= 0) {
+      heartbeatTimer = game.exitDistance() <= 3 ? 0.62 : 0.95;
+      sound.heartbeat();
+    }
+  }
   spawnAmbient(dt, time);
   particles.update(dt);
   renderer.draw(game, time, particles);
 
   const ctx = renderer.ctx;
   let buttons = [];
+  if (game.screen === 'playing') {
+    buttons = [{ x: renderer.width - 196, y: renderer.height - 66, w: 178, h: 48, action: 'flare' }];
+  }
   if (game.screen === 'title') buttons = drawTitle(ctx, renderer.width, renderer.height, time);
   else if (game.screen === 'paused') buttons = drawPause(ctx, renderer.width, renderer.height, time);
   else if (game.screen === 'levelClear') buttons = drawLevelClear(ctx, renderer.width, renderer.height, game, time);
