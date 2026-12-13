@@ -10,8 +10,10 @@ https://make.fun/bounty/best-maze-game-20261212-1200
 Carry the last lantern through eight dark, procedurally generated mazes.
 The map fills in as you explore; brass keys hide in dead ends and open the
 locked gates barring the way out; swirling portals fold the dark into
-shortcuts; stars feed your lantern oil and your score; and from the third
-descent, shadow wisps hunt your flame. Every run is timed and counted —
+shortcuts; stars feed your lantern oil and chain into combo score; and from
+the third descent, shadow wisps hunt your flame. When they close in, burn
+oil on a lantern flare — a burst of light that reveals the maze and stuns
+wisps — and follow your own fading light-footprints back out of dead ends. Every run is timed and counted —
 time, steps, stars, keys, oil, and score are always on screen — and wrong
 turns cost oil, so the maze is always asking what a detour is worth.
 
@@ -24,7 +26,8 @@ node serve.ts        # then open http://localhost:8080
 ```
 
 - **WASD / arrow keys** — walk (hold to keep going, queue turns at corners)
-- **Click a corridor** — pathfind and walk there (through gates, if you hold a key)
+- **Click a corridor** — pathfind and walk there (portal-aware; through gates, if you hold a key)
+- **Space / F** (or the FLARE button) — lantern flare: -8 oil, wide light, wisps stunned
 - **P** pause · **M** mute · **R** retry the maze
 
 Eight levels grow from a 15×15 mossy maze to the 35×35 Heart of
