@@ -67,26 +67,56 @@ export function stageShot(game, { shot, seed }) {
     return;
   }
   if (shot === 'cover') {
-    // Violet Deep, mid-descent: gates, a wisp, portals, map well filled.
+    // Violet Deep, mid-descent panorama: map half-lit, exit pillar in frame,
+    // a wisp closing in — the whole game readable in one still.
     game.loadLevel(3, seed);
-    const index = standOnSolution(game, 0.52);
-    revealExplored(game, Math.floor(index * 1.35));
+    const index = standOnSolution(game, 0.8);
+    revealExplored(game, Math.floor(index * 0.78));
     if (game.maze.gates[0]) game.maze.gates[0].open = true;
     if (game.maze.keys[0]) game.maze.keys[0].taken = true;
     dressStats(game, { time: 107, steps: 148, stars: 5, keys: 1, oil: 68, score: 2450 });
-    game.say('A brass key! Gates will open for you', 99);
+    game.say('The way out is close — mind the wisp', 99);
     game.screen = 'playing';
     return;
   }
   if (shot === 'deep') {
-    // The Gilded Dark, late: three wisps, portals lit, oil burning low.
+    // The Gilded Dark, late and desperate: a wisp at the bearer's shoulder,
+    // oil under 20%, red closing in — the stakes in one frame.
     game.loadLevel(6, seed);
-    const index = standOnSolution(game, 0.68);
-    revealExplored(game, Math.floor(index * 1.3));
+    const index = standOnSolution(game, 0.72);
+    revealExplored(game, Math.floor(index * 1.25));
     if (game.maze.gates[0]) game.maze.gates[0].open = true;
     if (game.maze.gates[1]) game.maze.gates[1].open = true;
-    dressStats(game, { time: 203, steps: 264, stars: 9, keys: 1, oil: 41, score: 8120 });
-    game.say('The portal folds the dark', 99);
+    dressStats(game, { time: 203, steps: 264, stars: 9, keys: 1, oil: 17, score: 8120 });
+    if (game.wisps[0]) {
+      game.wisps[0].x = game.player.x + 1.6;
+      game.wisps[0].y = game.player.y - 0.4;
+      game.wisps[0].phase = 1.2;
+    }
+    game.say('The lantern gutters — find a star!', 99);
+    game.screen = 'playing';
+    return;
+  }
+  if (shot === 'gate') {
+    // The Sunken Choir: bearer at a locked gate, key in hand, portal swirling
+    // nearby — the lock-and-key loop in one frame.
+    game.loadLevel(4, seed);
+    const gate = game.maze.gates[0];
+    const path = game.maze.solution;
+    let gi = path.findIndex((c) => gate && c.x === gate.x && c.y === gate.y);
+    if (gi < 4) gi = Math.floor(path.length * 0.55);
+    const cell = path[Math.max(0, gi - 3)];
+    const next = path[Math.max(0, gi - 3) + 1] || cell;
+    game.player.x = cell.x;
+    game.player.y = cell.y;
+    game.player.cellX = cell.x;
+    game.player.cellY = cell.y;
+    game.player.dir = { x: Math.sign(next.x - cell.x) || 1, y: Math.sign(next.y - cell.y) };
+    game.player.moving = true;
+    game.player.walkPhase = 2.2;
+    revealExplored(game, Math.floor(gi * 0.9));
+    dressStats(game, { time: 96, steps: 121, stars: 2, keys: 2, oil: 64, score: 2980 });
+    game.say('A brass key! The gate will open', 99);
     game.screen = 'playing';
     return;
   }

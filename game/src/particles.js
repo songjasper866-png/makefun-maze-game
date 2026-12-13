@@ -5,6 +5,12 @@
 export class Particles {
   constructor() {
     this.list = [];
+    this.texts = [];
+  }
+
+  // Floating feedback text (+150, +KEY...) that rises and fades.
+  floatText(x, y, text, colour = '#ffe9a3') {
+    this.texts.push({ x, y, text, colour, age: 0, life: 1.15 });
   }
 
   spawn(x, y, options = {}) {
@@ -70,6 +76,11 @@ export class Particles {
       p.y += p.vy * dt;
     }
     this.list = this.list.filter((p) => p.age < p.life);
+    for (const t of this.texts) {
+      t.age += dt;
+      t.y -= 42 * dt;
+    }
+    this.texts = this.texts.filter((t) => t.age < t.life);
   }
 
   draw(ctx) {
@@ -84,9 +95,22 @@ export class Particles {
       ctx.fill();
     }
     ctx.restore();
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.font = '800 19px system-ui, sans-serif';
+    for (const t of this.texts) {
+      const fade = 1 - t.age / t.life;
+      ctx.globalAlpha = Math.min(1, fade * 1.6);
+      ctx.fillStyle = t.colour;
+      ctx.shadowColor = 'rgba(0,0,0,0.85)';
+      ctx.shadowBlur = 6;
+      ctx.fillText(t.text, t.x, t.y);
+    }
+    ctx.restore();
   }
 
   clear() {
     this.list.length = 0;
+    this.texts.length = 0;
   }
 }

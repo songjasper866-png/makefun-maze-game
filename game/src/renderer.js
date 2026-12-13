@@ -13,7 +13,7 @@ export class Renderer {
     this.width = 0;
     this.height = 0;
     this.camera = { x: 0, y: 0 };
-    this.zoom = 1.32; // cells read big and the lantern pool fills the frame
+    this.zoom = 1.42; // cells read big and the lantern pool fills the frame
     this.resize();
   }
 
@@ -72,6 +72,7 @@ export class Renderer {
     ctx.scale(this.zoom, this.zoom);
     ctx.translate(-this.camera.x + shakeX, -this.camera.y + shakeY);
     this.drawMaze(game, theme, time);
+    this.drawLanternLight(game, theme, time);
     this.drawPickups(game, theme, time);
     this.drawWisps(game, time);
     this.drawPlayer(game, theme, time);
@@ -129,20 +130,39 @@ export class Renderer {
           ctx.fillStyle = (x + y) % 2 === 0 ? theme.floorA : theme.floorB;
           ctx.fillRect(px, py, TILE, TILE);
           if (explored) {
-            ctx.fillStyle = 'rgba(255,222,160,0.085)';
+            // Flagstone seams and a warm wash that strengthens near the lantern.
+            ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+            ctx.lineWidth = 1.4;
+            ctx.strokeRect(px + 1.5, py + 1.5, TILE - 3, TILE - 3);
+            ctx.fillStyle = `rgba(255,214,140,${0.05 + lit * 0.13})`;
             ctx.fillRect(px, py, TILE, TILE);
-            ctx.fillStyle = 'rgba(255,255,255,0.06)';
+            // Blue afterglow where the bearer has walked: the explored
+            // maze structure stays readable even outside the lantern pool.
+            ctx.fillStyle = `rgba(125,150,255,${0.30 * (1 - lit)})`;
+            ctx.fillRect(px, py, TILE, TILE);
+            ctx.fillStyle = 'rgba(255,255,255,0.07)';
             for (let s = 0; s < 3; s++) {
               const sx = px + 6 + this.hash(x, y, s) * (TILE - 12);
               const sy = py + 6 + this.hash(y, x, s + 9) * (TILE - 12);
               ctx.fillRect(sx, sy, 2.4, 2.4);
             }
+            // Occasional carved rune, faintly catching the light.
+            if (this.hash(x, y, 77) > 0.93) {
+              ctx.strokeStyle = `rgba(255,217,122,${0.25 + lit * 0.4})`;
+              ctx.lineWidth = 1.6;
+              const rx = px + TILE / 2;
+              const ry = py + TILE / 2;
+              ctx.beginPath();
+              ctx.moveTo(rx, ry - 8); ctx.lineTo(rx + 6, ry); ctx.lineTo(rx, ry + 8); ctx.lineTo(rx - 6, ry);
+              ctx.closePath();
+              ctx.stroke();
+            }
           }
           if (!explored) {
-            ctx.fillStyle = 'rgba(2,4,10,0.48)';
+            ctx.fillStyle = 'rgba(2,4,10,0.62)';
             ctx.fillRect(px, py, TILE, TILE);
           } else if (lit < 0.55) {
-            ctx.fillStyle = `rgba(4,6,16,${(0.55 - lit) * 0.55})`;
+            ctx.fillStyle = `rgba(4,6,16,${(0.55 - lit) * 0.5})`;
             ctx.fillRect(px, py, TILE, TILE);
           }
         } else {
@@ -170,38 +190,95 @@ export class Renderer {
     const px = x * TILE;
     const py = y * TILE;
     if (!explored) {
-      // A faint silhouette: the maze is always readable, its secrets are not.
-      ctx.fillStyle = 'rgba(32,42,70,0.94)';
-      ctx.fillRect(px, py, TILE, TILE);
-      ctx.strokeStyle = 'rgba(150,180,230,0.30)';
-      ctx.strokeRect(px + 3.5, py + 3.5, TILE - 7, TILE - 7);
+      // Barely-there silhouette: the lit maze should own the frame.
+      ctx.fillStyle = 'rgba(26,34,58,0.5)';
+      ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
+      ctx.strokeStyle = 'rgba(140,170,225,0.10)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(px + 2.5, py + 2.5, TILE - 5, TILE - 5);
       return;
     }
     const belowIsFloor = y + 1 < game.maze.size && game.maze.grid[(y + 1) * game.maze.size + x] === 0;
-    // Shaded front face, taller where it drops into a corridor.
-    ctx.fillStyle = theme.wallFace;
-    ctx.fillRect(px, py, TILE, TILE + (belowIsFloor ? 7 : 0));
-    // Lit top of the block.
-    const lift = 6;
-    ctx.fillStyle = theme.wallTop;
+    const aboveIsFloor = y - 1 >= 0 && game.maze.grid[(y - 1) * game.maze.size + x] === 0;
+    // Front face dropping into the corridor below, with a soft cast shadow.
+    if (belowIsFloor) {
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(px + 2, py + TILE + 5, TILE - 4, 7);
+      const face = ctx.createLinearGradient(0, py + TILE - 8, 0, py + TILE + 8);
+      face.addColorStop(0, theme.wallFace);
+      face.addColorStop(1, 'rgba(0,0,0,0.55)');
+      ctx.fillStyle = theme.wallFace;
+      ctx.fillRect(px, py + TILE - 8, TILE, 8);
+      ctx.fillStyle = face;
+      ctx.fillRect(px, py + TILE, TILE, 8);
+    }
+    // Stone slab: near-full cell so walls read as one connected mass,
+    // gradient-lit from the lantern side with a bevelled rim.
+    const lift = aboveIsFloor ? 5 : 2;
+    const slab = ctx.createLinearGradient(px, py - lift, px + TILE * 0.4, py + TILE);
+    slab.addColorStop(0, theme.wallEdge);
+    slab.addColorStop(0.35, theme.wallTop);
+    slab.addColorStop(1, theme.wallFace);
+    ctx.fillStyle = slab;
     ctx.beginPath();
-    ctx.roundRect(px + 2.5, py - lift + 2.5, TILE - 5, TILE - 5, 7);
+    ctx.roundRect(px + 1.5, py - lift + 1.5, TILE - 3, TILE - 3, 6);
     ctx.fill();
-    ctx.strokeStyle = theme.wallEdge;
-    ctx.globalAlpha = 0.55;
-    ctx.lineWidth = 1.6;
+    // Bevel: bright top/left rim, dark bottom rim.
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(px + 5, py - lift + 3);
+    ctx.lineTo(px + TILE - 5, py - lift + 3);
+    ctx.moveTo(px + 3, py - lift + 5);
+    ctx.lineTo(px + 3, py + TILE - 6);
     ctx.stroke();
-    ctx.globalAlpha = 1;
-    // Stone speckle and a mossy/ember glint on some blocks.
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath();
+    ctx.moveTo(px + 5, py + TILE - 3.5);
+    ctx.lineTo(px + TILE - 5, py + TILE - 3.5);
+    ctx.stroke();
+    // Brick seams, offset per row like real masonry.
+    ctx.strokeStyle = 'rgba(0,0,0,0.13)';
+    ctx.lineWidth = 1.2;
+    const seamY = py - lift + TILE * 0.52;
+    ctx.beginPath();
+    ctx.moveTo(px + 4, seamY);
+    ctx.lineTo(px + TILE - 4, seamY);
+    const seamX = px + TILE * (0.3 + 0.4 * this.hash(x, y, 5));
+    ctx.moveTo(seamX, py - lift + 4);
+    ctx.lineTo(seamX, seamY);
+    const seamX2 = px + TILE * (0.3 + 0.4 * this.hash(y, x, 6));
+    ctx.moveTo(seamX2, seamY);
+    ctx.lineTo(seamX2, py + TILE - 5);
+    ctx.stroke();
+    // Speckle, plus a theme-coloured glint (moss, ember, crystal) on some blocks.
     ctx.fillStyle = 'rgba(255,255,255,0.10)';
     for (let s = 0; s < 3; s++) {
       const sx = px + 7 + this.hash(x, y, s + 31) * (TILE - 14);
       const sy = py - lift + 7 + this.hash(y, x, s + 47) * (TILE - 14);
       ctx.fillRect(sx, sy, 2.6, 2.6);
     }
+    if (this.hash(x, y, 91) > 0.82) {
+      ctx.save();
+      ctx.globalAlpha = 0.35 + lit * 0.55;
+      ctx.fillStyle = theme.accent;
+      ctx.shadowColor = theme.accent;
+      ctx.shadowBlur = 7;
+      const gx = px + 9 + this.hash(x, y, 92) * (TILE - 18);
+      const gy = py - lift + 9 + this.hash(y, x, 93) * (TILE - 18);
+      ctx.beginPath();
+      ctx.arc(gx, gy, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     if (lit < 0.55) {
-      ctx.fillStyle = `rgba(4,6,16,${(0.55 - lit) * 0.52})`;
-      ctx.fillRect(px, py - lift, TILE, TILE + lift + 7);
+      ctx.fillStyle = `rgba(4,6,16,${(0.55 - lit) * 0.42})`;
+      ctx.fillRect(px, py - lift, TILE, TILE + lift + 8);
+      ctx.strokeStyle = `rgba(150,170,255,${(0.55 - lit) * 0.6})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(px + 2.5, py - lift + 2.5, TILE - 5, TILE - 5, 6);
+      ctx.stroke();
     }
   }
 
@@ -210,38 +287,100 @@ export class Renderer {
     const { exit } = game.maze;
     const c = this.cellCentre(exit.x, exit.y);
     const explored = game.explored.has(cellKey(exit.x, exit.y));
+    const pulse = 0.85 + 0.15 * Math.sin(time * 2.2);
     ctx.save();
-    // Light pillar: the way out is worth finding, and can be glimpsed afar.
-    const beam = ctx.createLinearGradient(c.x, c.y - TILE * 3.4, c.x, c.y);
+    ctx.globalCompositeOperation = 'lighter';
+    // Light pillar with soft rays: the way out can be glimpsed from afar.
+    const beamH = TILE * 4.6;
+    const beam = ctx.createLinearGradient(c.x, c.y - beamH, c.x, c.y);
     beam.addColorStop(0, 'rgba(255,233,163,0)');
-    beam.addColorStop(1, `rgba(255,217,122,${explored ? 0.5 : 0.28})`);
+    beam.addColorStop(0.7, `rgba(255,217,122,${(explored ? 0.34 : 0.18) * pulse})`);
+    beam.addColorStop(1, `rgba(255,233,163,${(explored ? 0.62 : 0.34) * pulse})`);
     ctx.fillStyle = beam;
-    const beamWidth = TILE * (0.55 + 0.08 * Math.sin(time * 2.2));
-    ctx.fillRect(c.x - beamWidth / 2, c.y - TILE * 3.4, beamWidth, TILE * 3.4);
-    // Glowing arch.
-    const glow = ctx.createRadialGradient(c.x, c.y, 2, c.x, c.y, TILE * 1.15);
+    const beamWidth = TILE * (0.72 + 0.1 * Math.sin(time * 2.2));
+    ctx.beginPath();
+    ctx.moveTo(c.x - beamWidth * 0.32, c.y - beamH);
+    ctx.lineTo(c.x + beamWidth * 0.32, c.y - beamH);
+    ctx.lineTo(c.x + beamWidth / 2, c.y + 6);
+    ctx.lineTo(c.x - beamWidth / 2, c.y + 6);
+    ctx.closePath();
+    ctx.fill();
+    for (const side of [-1, 1]) {
+      const ray = ctx.createLinearGradient(c.x, c.y - beamH * 0.8, c.x, c.y);
+      ray.addColorStop(0, 'rgba(255,233,163,0)');
+      ray.addColorStop(1, `rgba(255,217,122,${0.16 * pulse})`);
+      ctx.fillStyle = ray;
+      ctx.beginPath();
+      ctx.moveTo(c.x + side * beamWidth * 0.1, c.y - beamH * 0.8);
+      ctx.lineTo(c.x + side * beamWidth * 0.95, c.y + 6);
+      ctx.lineTo(c.x + side * beamWidth * 0.45, c.y + 6);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Halo pooling on the floor.
+    const glow = ctx.createRadialGradient(c.x, c.y, 2, c.x, c.y, TILE * 1.5);
     glow.addColorStop(0, 'rgba(255,240,190,0.95)');
-    glow.addColorStop(0.45, 'rgba(255,201,106,0.55)');
+    glow.addColorStop(0.45, 'rgba(255,201,106,0.5)');
     glow.addColorStop(1, 'rgba(255,201,106,0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(c.x, c.y, TILE * 1.15, 0, Math.PI * 2);
+    ctx.arc(c.x, c.y, TILE * 1.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#ffe9a3';
-    ctx.lineWidth = 3.4;
+    ctx.restore();
+    ctx.save();
+    // Stone steps up to a glowing arched doorway.
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath();
-    ctx.arc(c.x, c.y + TILE * 0.34, TILE * 0.36, Math.PI, 0);
-    ctx.lineTo(c.x + TILE * 0.36, c.y + TILE * 0.42);
-    ctx.moveTo(c.x - TILE * 0.36, c.y + TILE * 0.42);
-    ctx.lineTo(c.x - TILE * 0.36, c.y + TILE * 0.34);
+    ctx.ellipse(c.x, c.y + TILE * 0.44, TILE * 0.46, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = theme.wallFace;
+    ctx.beginPath();
+    ctx.roundRect(c.x - TILE * 0.42, c.y + TILE * 0.3, TILE * 0.84, 8, 3);
+    ctx.fill();
+    const door = ctx.createLinearGradient(0, c.y - TILE * 0.5, 0, c.y + TILE * 0.36);
+    door.addColorStop(0, '#fff8e0');
+    door.addColorStop(0.55, '#ffe9a3');
+    door.addColorStop(1, '#ffb85c');
+    ctx.fillStyle = door;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y - TILE * 0.08, TILE * 0.34, Math.PI, 0);
+    ctx.lineTo(c.x + TILE * 0.34, c.y + TILE * 0.34);
+    ctx.lineTo(c.x - TILE * 0.34, c.y + TILE * 0.34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#fff3cf';
+    ctx.lineWidth = 3.6;
+    ctx.shadowColor = 'rgba(255,201,106,0.9)';
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y - TILE * 0.08, TILE * 0.4, Math.PI, 0);
+    ctx.lineTo(c.x + TILE * 0.4, c.y + TILE * 0.36);
+    ctx.moveTo(c.x - TILE * 0.4, c.y + TILE * 0.36);
+    ctx.lineTo(c.x - TILE * 0.4, c.y - TILE * 0.08);
     ctx.stroke();
+    ctx.shadowBlur = 0;
+    // Keystone gem.
+    ctx.fillStyle = '#ffd94d';
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y - TILE * 0.56);
+    ctx.lineTo(c.x + 6, c.y - TILE * 0.44);
+    ctx.lineTo(c.x, c.y - TILE * 0.34);
+    ctx.lineTo(c.x - 6, c.y - TILE * 0.44);
+    ctx.closePath();
+    ctx.fill();
     // Label so no one mistakes the goal.
-    ctx.font = '700 13px Georgia, serif';
+    ctx.font = '800 15px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#fff3cf';
-    ctx.shadowColor = 'rgba(0,0,0,0.8)';
-    ctx.shadowBlur = 5;
-    ctx.fillText('EXIT', c.x, c.y - TILE * 0.62 + Math.sin(time * 2.2) * 2.5);
+    const labelY = c.y - TILE * 0.92 + Math.sin(time * 2.2) * 2.5;
+    ctx.fillStyle = 'rgba(10,15,30,0.72)';
+    ctx.beginPath();
+    ctx.roundRect(c.x - 27, labelY - 16, 54, 22, 11);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,217,122,0.8)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#ffe9a3';
+    ctx.fillText('EXIT', c.x, labelY);
     ctx.restore();
   }
 
@@ -281,6 +420,43 @@ export class Renderer {
       ctx.fill();
       ctx.restore();
     }
+  }
+
+  // Warm additive pool around the bearer plus drifting dust motes in the
+  // light — the single biggest mood lever in the frame.
+  drawLanternLight(game, theme, time) {
+    const ctx = this.ctx;
+    const c = this.cellCentre(game.player.x, game.player.y);
+    const lowOil = game.oil < 26 ? (26 - game.oil) / 26 : 0;
+    const flicker = 0.93 + (0.07 + lowOil * 0.18) * Math.sin(time * (11 + lowOil * 12)) * Math.sin(time * 6.7) - lowOil * 0.1;
+    const radius = TILE * SIGHT_RADIUS * 0.95 * flicker;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const pool = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, radius);
+    pool.addColorStop(0, 'rgba(255,222,150,0.42)');
+    pool.addColorStop(0.4, 'rgba(255,196,106,0.20)');
+    pool.addColorStop(0.75, 'rgba(255,170,80,0.07)');
+    pool.addColorStop(1, 'rgba(255,170,80,0)');
+    ctx.fillStyle = pool;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    // Dust motes: deterministic orbits inside the light, no state needed.
+    for (let i = 0; i < 42; i++) {
+      const seedA = this.hash(i, 17, 3);
+      const seedB = this.hash(i, 29, 4);
+      const orbit = (0.15 + seedA * 0.8) * radius;
+      const angle = seedB * Math.PI * 2 + time * (0.05 + seedA * 0.08);
+      const mx = c.x + Math.cos(angle) * orbit;
+      const my = c.y + Math.sin(angle) * orbit * 0.82 + Math.sin(time * 0.9 + i) * 5;
+      const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(time * 2.1 + i * 2.3));
+      ctx.globalAlpha = twinkle * 0.5 * (1 - orbit / radius);
+      ctx.fillStyle = '#ffe9a3';
+      ctx.beginPath();
+      ctx.arc(mx, my, 1.4 + seedB * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   drawPickups(game, theme, time) {
@@ -363,7 +539,7 @@ export class Renderer {
           ctx.stroke();
         }
         const core = ctx.createRadialGradient(0, 0, 0, 0, 0, 13);
-        core.addColorStop(0, `hsla(${portal.hue}, 95%, 88%, 0.9)`);
+        core.addColorStop(0, `hsla(${portal.hue}, 95%, 78%, 0.75)`);
         core.addColorStop(1, `hsla(${portal.hue}, 95%, 60%, 0)`);
         ctx.fillStyle = core;
         ctx.beginPath();
@@ -419,7 +595,8 @@ export class Renderer {
     const p = game.player;
     const c = this.cellCentre(p.x, p.y);
     const bob = p.moving ? Math.abs(Math.sin(p.walkPhase)) * 3.4 : Math.sin(time * 2.4) * 1.2;
-    const flicker = 0.92 + 0.08 * Math.sin(time * 13) * Math.sin(time * 7.3);
+    const lowOil = game.oil < 26 ? (26 - game.oil) / 26 : 0;
+    const flicker = 0.92 + (0.08 + lowOil * 0.22) * Math.sin(time * (13 + lowOil * 14)) * Math.sin(time * 7.3) - lowOil * 0.12;
     ctx.save();
     if (p.invulnerable > 0 && Math.floor(time * 10) % 2 === 0) ctx.globalAlpha = 0.45;
 
@@ -440,11 +617,13 @@ export class Renderer {
     ctx.fill();
 
     ctx.translate(c.x, c.y - bob);
+    ctx.scale(1.16, 1.16);
     const facing = p.dir.x !== 0 ? p.dir.x : 1;
     // Cloak.
     const cloak = ctx.createLinearGradient(0, -20, 0, 18);
-    cloak.addColorStop(0, '#3d6e8f');
-    cloak.addColorStop(1, '#1d3a52');
+    cloak.addColorStop(0, '#4d86ad');
+    cloak.addColorStop(0.55, '#2e5a7d');
+    cloak.addColorStop(1, '#18334c');
     ctx.fillStyle = cloak;
     ctx.beginPath();
     ctx.moveTo(0, -19);
@@ -477,8 +656,16 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(facing * 1.6, -8.6, 2.6, 0.15 * Math.PI, 0.85 * Math.PI);
     ctx.stroke();
-    // Scarf.
-    ctx.fillStyle = '#d4785a';
+    // Scarf, with a tail fluttering behind the walk.
+    ctx.fillStyle = '#c65f42';
+    ctx.beginPath();
+    const tailWave = Math.sin(time * 6 + p.walkPhase) * 2.4;
+    ctx.moveTo(-facing * 6, -3);
+    ctx.quadraticCurveTo(-facing * 15, 1 + tailWave, -facing * 17, 8 + tailWave);
+    ctx.quadraticCurveTo(-facing * 10, 7, -facing * 5, 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#e07a56';
     ctx.beginPath();
     ctx.roundRect(-8, -5.5, 16, 5, 2.5);
     ctx.fill();
@@ -491,18 +678,21 @@ export class Renderer {
     ctx.moveTo(facing * 8, 2);
     ctx.lineTo(lx, ly - 4);
     ctx.stroke();
-    const lampGlow = ctx.createRadialGradient(lx, ly + 3, 1, lx, ly + 3, 30 * flicker);
+    const lampGlow = ctx.createRadialGradient(lx, ly + 3, 1, lx, ly + 3, 44 * flicker);
     lampGlow.addColorStop(0, 'rgba(255,240,190,0.95)');
     lampGlow.addColorStop(0.4, 'rgba(255,201,106,0.5)');
     lampGlow.addColorStop(1, 'rgba(255,201,106,0)');
     ctx.fillStyle = lampGlow;
     ctx.beginPath();
-    ctx.arc(lx, ly + 3, 30, 0, Math.PI * 2);
+    ctx.arc(lx, ly + 3, 44, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#5a4322';
+    ctx.fillStyle = '#8a6a3b';
+    ctx.strokeStyle = '#e3c169';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.roundRect(lx - 5.5, ly - 3, 11, 13, 2.5);
     ctx.fill();
+    ctx.stroke();
     ctx.fillStyle = '#ffe9a3';
     ctx.beginPath();
     ctx.roundRect(lx - 3.4, ly - 0.5, 6.8, 8, 1.8);
@@ -522,16 +712,17 @@ export class Renderer {
     const radius = TILE * (SIGHT_RADIUS + 3.4) * this.zoom;
     const fog = ctx.createRadialGradient(sx, sy, radius * 0.42, sx, sy, radius);
     fog.addColorStop(0, 'rgba(3,5,12,0)');
-    fog.addColorStop(0.72, 'rgba(3,5,12,0.22)');
-    fog.addColorStop(1, 'rgba(3,5,12,0.50)');
+    fog.addColorStop(0.72, 'rgba(3,5,12,0.16)');
+    fog.addColorStop(1, 'rgba(3,5,12,0.42)');
     ctx.fillStyle = fog;
     ctx.fillRect(0, 0, this.width, this.height);
     // Low-oil warning: the dark closes in and breathes.
     if (game.screen === 'playing' && game.oil < 26) {
-      const pulse = 0.16 + 0.1 * Math.sin(time * 5);
-      const warn = ctx.createRadialGradient(sx, sy, radius * 0.2, sx, sy, radius * 0.95);
-      warn.addColorStop(0, 'rgba(60,8,8,0)');
-      warn.addColorStop(1, `rgba(60,8,8,${pulse + (26 - game.oil) / 90})`);
+      const pulse = 0.22 + 0.14 * Math.sin(time * 5.5);
+      const warn = ctx.createRadialGradient(sx, sy, radius * 0.15, sx, sy, radius * 1.05);
+      warn.addColorStop(0, 'rgba(70,6,6,0)');
+      warn.addColorStop(0.7, `rgba(70,6,6,${(pulse + (26 - game.oil) / 80) * 0.55})`);
+      warn.addColorStop(1, `rgba(80,6,6,${pulse + (26 - game.oil) / 70})`);
       ctx.fillStyle = warn;
       ctx.fillRect(0, 0, this.width, this.height);
     }
@@ -540,7 +731,10 @@ export class Renderer {
   panel(x, y, w, h, radius = 12) {
     const ctx = this.ctx;
     ctx.save();
-    ctx.fillStyle = 'rgba(8,12,24,0.78)';
+    const grad = ctx.createLinearGradient(0, y, 0, y + h);
+    grad.addColorStop(0, 'rgba(16,24,44,0.88)');
+    grad.addColorStop(1, 'rgba(7,11,22,0.88)');
+    ctx.fillStyle = grad;
     ctx.strokeStyle = 'rgba(255,217,122,0.35)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
@@ -553,51 +747,72 @@ export class Renderer {
   drawHud(game, theme, time) {
     const ctx = this.ctx;
     if (game.screen === 'title' || game.screen === 'victory') return;
-    // Top-left: level and the counted run.
-    this.panel(16, 14, 448, 86);
+    // Top-left: level and the counted run, sized to stay legible even when
+    // the frame is shrunk into a collage.
+    this.panel(16, 14, 592, 118);
     ctx.save();
     ctx.textAlign = 'left';
     ctx.fillStyle = '#ffe9a3';
-    ctx.font = '700 19px Georgia, serif';
-    ctx.fillText(`Level ${game.levelIndex + 1} · ${game.level.name}`, 32, 42);
-    ctx.font = '600 15px system-ui, sans-serif';
-    ctx.fillStyle = '#dbe7ff';
+    ctx.font = '700 27px Georgia, serif';
+    ctx.fillText(`Level ${game.levelIndex + 1} · ${game.level.name}`, 38, 54);
+    ctx.font = '700 21px system-ui, sans-serif';
     const stats = [
-      `TIME ${formatTime(game.levelTime)}`,
-      `STEPS ${game.steps}`,
-      `STARS ${game.starsGot}/${game.maze.stars.length}`,
-      `KEYS ${game.keysHeld}`,
-      `SCORE ${game.score}`,
+      ['TIME', formatTime(game.levelTime), '#dbe7ff'],
+      ['STEPS', `${game.steps}`, '#dbe7ff'],
+      ['★', `${game.starsGot}/${game.maze.stars.length}`, '#ffd94d'],
+      ['KEYS', `${game.keysHeld}`, '#e3c169'],
+      ['SCORE', `${game.score}`, '#ffe9a3'],
     ];
-    ctx.fillText(stats.join('    '), 32, 68);
-    // Oil bar.
+    let statX = 38;
+    for (const [label, value, colour] of stats) {
+      ctx.fillStyle = 'rgba(185,203,232,0.85)';
+      ctx.font = '700 15px system-ui, sans-serif';
+      ctx.fillText(label, statX, 86);
+      const labelW = ctx.measureText(label).width;
+      ctx.fillStyle = colour;
+      ctx.font = '800 23px system-ui, sans-serif';
+      ctx.fillText(value, statX + labelW + 7, 87);
+      statX += labelW + ctx.measureText(value).width + 34;
+    }
+    // Oil bar with a flame marker.
     ctx.fillStyle = 'rgba(255,255,255,0.14)';
     ctx.beginPath();
-    ctx.roundRect(32, 78, 330, 10, 5);
+    ctx.roundRect(38, 98, 430, 15, 7);
     ctx.fill();
     const oilFraction = Math.max(0, game.oil / OIL_START);
-    const oilColour = oilFraction > 0.45 ? '#ffd94d' : oilFraction > 0.22 ? '#ff9a4a' : '#ff5d5d';
-    ctx.fillStyle = oilColour;
+    const oilGrad = ctx.createLinearGradient(38, 0, 468, 0);
+    if (oilFraction > 0.45) { oilGrad.addColorStop(0, '#ff9a4a'); oilGrad.addColorStop(1, '#ffd94d'); }
+    else if (oilFraction > 0.22) { oilGrad.addColorStop(0, '#ff7a3c'); oilGrad.addColorStop(1, '#ffab4a'); }
+    else { oilGrad.addColorStop(0, '#d63c3c'); oilGrad.addColorStop(1, '#ff5d5d'); }
+    ctx.fillStyle = oilGrad;
+    ctx.shadowColor = 'rgba(255,180,80,0.65)';
+    ctx.shadowBlur = 9;
     ctx.beginPath();
-    ctx.roundRect(32, 78, Math.max(10, 330 * oilFraction), 10, 5);
+    ctx.roundRect(38, 98, Math.max(14, 430 * oilFraction), 15, 7);
     ctx.fill();
-    ctx.font = '700 11px system-ui, sans-serif';
-    ctx.fillStyle = '#ffe9a3';
-    ctx.fillText('LANTERN OIL', 370, 88);
+    ctx.shadowBlur = 0;
+    ctx.font = '800 15px system-ui, sans-serif';
+    ctx.fillStyle = game.oil < 26 ? '#ff8a8a' : '#ffe9a3';
+    ctx.fillText(game.oil < 26 ? '⚠ OIL LOW' : 'LANTERN OIL', 480, 111);
     ctx.restore();
 
     this.drawMinimap(game, theme, time);
+    this.drawExitArrow(game, time);
 
     // Toast: the game's one-line narration.
     if (game.toast && game.toastTime > 0) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, game.toastTime);
-      ctx.font = '600 19px Georgia, serif';
-      const w = ctx.measureText(game.toast).width + 44;
-      this.panel((this.width - w) / 2, this.height - 92, w, 44, 22);
+      ctx.font = '600 21px Georgia, serif';
+      const w = ctx.measureText(game.toast).width + 52;
+      this.panel((this.width - w) / 2, this.height - 98, w, 50, 25);
+      ctx.fillStyle = '#ffd94d';
+      ctx.beginPath();
+      ctx.arc((this.width - w) / 2 + 26, this.height - 73, 5, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = '#fff3cf';
       ctx.textAlign = 'center';
-      ctx.fillText(game.toast, this.width / 2, this.height - 64);
+      ctx.fillText(game.toast, this.width / 2 + 10, this.height - 66);
       ctx.restore();
     }
 
@@ -610,19 +825,70 @@ export class Renderer {
     ctx.restore();
   }
 
+  // When the exit is off-screen, a pulsing arrow at the frame edge points
+  // the way — the goal is never a mystery, only the route is earned.
+  drawExitArrow(game, time) {
+    const ctx = this.ctx;
+    const exit = game.maze.exit;
+    const sx = ((exit.x + 0.5) * TILE - this.camera.x) * this.zoom;
+    const sy = ((exit.y + 0.5) * TILE - this.camera.y) * this.zoom;
+    const margin = 54;
+    if (sx > margin && sx < this.width - margin && sy > margin && sy < this.height - margin) return;
+    const cx = this.width / 2;
+    const cy = this.height / 2;
+    const angle = Math.atan2(sy - cy, sx - cx);
+    const ax = Math.min(this.width - margin, Math.max(margin, sx));
+    const ay = Math.min(this.height - margin, Math.max(margin, sy));
+    const pulse = 0.75 + 0.25 * Math.sin(time * 4);
+    ctx.save();
+    ctx.translate(ax, ay);
+    const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, 40);
+    halo.addColorStop(0, `rgba(255,217,122,${0.5 * pulse})`);
+    halo.addColorStop(1, 'rgba(255,217,122,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, 0, 40, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(10,15,30,0.88)';
+    ctx.strokeStyle = `rgba(255,217,122,${pulse})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.rotate(angle);
+    ctx.fillStyle = '#ffd94d';
+    ctx.beginPath();
+    ctx.moveTo(13, 0);
+    ctx.lineTo(-6, -9);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(-6, 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.font = '800 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe9a3';
+    ctx.shadowColor = 'rgba(0,0,0,0.85)';
+    ctx.shadowBlur = 5;
+    ctx.fillText('EXIT', ax, ay + 40);
+    ctx.restore();
+  }
+
   drawMinimap(game, theme, time) {
     const ctx = this.ctx;
     const size = game.maze.size;
-    const mapPx = 168;
+    const mapPx = 196;
     const cell = mapPx / size;
     const x0 = this.width - mapPx - 16;
     const y0 = 14;
     this.panel(x0 - 10, y0 - 8, mapPx + 20, mapPx + 44);
     ctx.save();
     ctx.fillStyle = '#ffe9a3';
-    ctx.font = '700 12px system-ui, sans-serif';
+    ctx.font = '800 14px system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`MAP ${Math.round(game.exploredFraction() * 100)}% EXPLORED`, x0, y0 + mapPx + 26);
+    ctx.fillText(`MAP ${Math.round(game.exploredFraction() * 100)}% EXPLORED`, x0, y0 + mapPx + 28);
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         if (!game.explored.has(cellKey(x, y))) continue;
@@ -659,8 +925,15 @@ export class Renderer {
     ctx.stroke();
     ctx.fillStyle = '#ffd94d';
     ctx.beginPath();
-    ctx.arc(ex, ey, 3.6, 0, Math.PI * 2);
+    ctx.arc(ex, ey, 4.4, 0, Math.PI * 2);
     ctx.fill();
+    ctx.font = '800 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe9a3';
+    ctx.shadowColor = 'rgba(0,0,0,0.9)';
+    ctx.shadowBlur = 4;
+    ctx.fillText('EXIT', ex, ey - 11);
+    ctx.shadowBlur = 0;
     // Player.
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#1d3a52';

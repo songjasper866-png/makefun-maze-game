@@ -229,6 +229,7 @@ export class Game {
     const gate = maze.gates.find((g) => g.x === x && g.y === y && !g.open);
     if (gate && this.keysHeld > 0) {
       gate.open = true;
+      this.shake = Math.max(this.shake, 0.55);
       this.keysHeld--;
       this.score += SCORE_GATE;
       this.say('The gate grinds open');

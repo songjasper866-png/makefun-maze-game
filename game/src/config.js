@@ -4,7 +4,7 @@
 export const TILE = 46;                 // world pixels per maze cell
 export const PLAYER_SPEED = 5.6;        // cells per second while walking
 export const WISP_SPEED = 3.1;          // cells per second for a shadow wisp
-export const SIGHT_RADIUS = 5.2;        // lantern light radius, in cells
+export const SIGHT_RADIUS = 5.9;        // lantern light radius, in cells
 export const OIL_START = 100;           // lantern oil at the start of a level
 export const OIL_DRAIN = 1.55;          // oil burned per second
 export const OIL_PER_STAR = 7;          // oil a gathered star feeds back
@@ -31,14 +31,14 @@ export const LEVELS = [
 // One palette per theme. wallTop/wallFace give the blocks their lit top and shaded
 // front; floorA/floorB checker the corridors; glow is the lantern light colour.
 export const THEMES = {
-  moss:   { sky: '#0a120c', floorA: '#1d2b1e', floorB: '#18251a', wallTop: '#4a6b45', wallFace: '#2e4630', wallEdge: '#6f9a63', accent: '#ffd97a', glow: '#ffca6a', fog: '#05080a' },
-  ember:  { sky: '#140a08', floorA: '#2b1a14', floorB: '#241510', wallTop: '#7a4630', wallFace: '#4c2a1c', wallEdge: '#c47a4a', accent: '#ffb347', glow: '#ff9a4a', fog: '#0a0505' },
-  frost:  { sky: '#081018', floorA: '#16242f', floorB: '#121e28', wallTop: '#4d7186', wallFace: '#2c4657', wallEdge: '#8fc3dd', accent: '#bfe9ff', glow: '#ffd97a', fog: '#04080d' },
-  violet: { sky: '#100a1c', floorA: '#2c1f4a', floorB: '#251a3f', wallTop: '#6d54ab', wallFace: '#38265c', wallEdge: '#9a7fd4', accent: '#e6c8ff', glow: '#ffc46a', fog: '#07040f' },
-  abyss:  { sky: '#06121a', floorA: '#122a33', floorB: '#0e222a', wallTop: '#2f6472', wallFace: '#1b4049', wallEdge: '#5fb3c4', accent: '#9ff0e0', glow: '#ffd97a', fog: '#03090d' },
-  ash:    { sky: '#12100e', floorA: '#292520', floorB: '#211e1a', wallTop: '#6b6154', wallFace: '#423b32', wallEdge: '#a89a83', accent: '#ffd97a', glow: '#ffb86a', fog: '#090807' },
-  gilded: { sky: '#141007', floorA: '#2e2410', floorB: '#261d0d', wallTop: '#8a6d2f', wallFace: '#57431c', wallEdge: '#e3c169', accent: '#ffe9a3', glow: '#ffcf6a', fog: '#0b0803' },
-  heart:  { sky: '#160812', floorA: '#2c1424', floorB: '#24101d', wallTop: '#7a3560', wallFace: '#4c1f3c', wallEdge: '#d478ab', accent: '#ffd1e8', glow: '#ffd97a', fog: '#0d040a' },
+  moss:   { sky: '#08130a', floorA: '#22381f', floorB: '#1a2d1a', wallTop: '#5d8a4e', wallFace: '#33502f', wallEdge: '#8fbf74', accent: '#c6ff8a', glow: '#ffca6a', fog: '#05080a' },
+  ember:  { sky: '#170906', floorA: '#381d12', floorB: '#2c150d', wallTop: '#9a5632', wallFace: '#5c2f1a', wallEdge: '#e08d4e', accent: '#ffb347', glow: '#ff9a4a', fog: '#0a0505' },
+  frost:  { sky: '#06121e', floorA: '#18303f', floorB: '#122634', wallTop: '#5f8fab', wallFace: '#32566b', wallEdge: '#a8dcf5', accent: '#bfe9ff', glow: '#ffd97a', fog: '#04080d' },
+  violet: { sky: '#120826', floorA: '#36245e', floorB: '#2b1c4e', wallTop: '#8468c4', wallFace: '#453069', wallEdge: '#b294e8', accent: '#e6c8ff', glow: '#ffc46a', fog: '#07040f' },
+  abyss:  { sky: '#04141e', floorA: '#153743', floorB: '#0f2b36', wallTop: '#3a7d8f', wallFace: '#20505e', wallEdge: '#74d4e4', accent: '#9ff0e0', glow: '#ffd97a', fog: '#03090d' },
+  ash:    { sky: '#141210', floorA: '#332c24', floorB: '#28221c', wallTop: '#857763', wallFace: '#4f463a', wallEdge: '#c4b294', accent: '#ffd97a', glow: '#ffb86a', fog: '#090807' },
+  gilded: { sky: '#181106', floorA: '#3a2d12', floorB: '#2f240e', wallTop: '#a8843a', wallFace: '#68511f', wallEdge: '#f0d07e', accent: '#ffe9a3', glow: '#ffcf6a', fog: '#0b0803' },
+  heart:  { sky: '#1a0714', floorA: '#3a1830', floorB: '#2e1226', wallTop: '#96436f', wallFace: '#5c2749', wallEdge: '#e88fc0', accent: '#ffd1e8', glow: '#ffd97a', fog: '#0d040a' },
 };
 
 export const DIRECTIONS = [

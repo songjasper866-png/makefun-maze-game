@@ -34,16 +34,19 @@ const game = new Game((type, data) => {
     case 'star':
       sound.star();
       particles.burst(at.x, at.y, '#ffd94d');
+      particles.floatText(at.x, at.y - 26, '+150 ★ oil', '#ffd94d');
       statusLine.textContent = `Star gathered. ${game.starsGot} of ${game.maze.stars.length}.`;
       break;
     case 'key':
       sound.key();
       particles.burst(at.x, at.y, '#e3c169');
+      particles.floatText(at.x, at.y - 26, '+KEY', '#e3c169');
       statusLine.textContent = 'Brass key found. Locked gates will open.';
       break;
     case 'gate':
       sound.gate();
       particles.spawn(at.x, at.y, { count: 34, colour: '#c9a45c', speed: 120, life: 1.1, gravity: 160 });
+      particles.floatText(at.x, at.y - 30, '+250 GATE OPEN', '#ffe9a3');
       statusLine.textContent = 'The gate grinds open.';
       break;
     case 'portal': {
@@ -57,6 +60,7 @@ const game = new Game((type, data) => {
     case 'wispHit':
       sound.wispHit();
       particles.burst(at.x, at.y, '#8a6fd4');
+      particles.floatText(at.x, at.y - 30, '-14 OIL', '#ff8a8a');
       statusLine.textContent = 'A shadow wisp snuffed at your flame. Oil lost.';
       break;
     case 'levelClear':
